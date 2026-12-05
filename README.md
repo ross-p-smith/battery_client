@@ -7,7 +7,7 @@ A real-time GivEnergy All-in-One V2 battery monitoring and control dashboard bui
 - **Live Power Flows** — Real-time visualization of Solar, Battery, Grid, and House power flows
 - **Battery SOC Gauge** — State of charge with kWh display, charge/discharge status
 - **Energy Statistics** — Today's and cumulative totals for generation, import, export, and consumption
-- **Battery Controls** — Mode selection, charge/discharge rates, reserve, force charge/export, pause
+- **Battery Controls** — Mode selection, reserve, charge target, force charge/export, pause. Charge and discharge rate controls are intentionally omitted to prevent users from setting them in the dashboard.
 - **Schedule Manager** — Charge and discharge timeslot configuration (3 slots each)
 - **Connection Status** — MQTT connection indicator and GivTCP status
 
@@ -116,7 +116,6 @@ The browser connects directly to the Mosquitto MQTT broker over WebSocket. GivTC
 | Topic                                          | Payload Example                                            |
 | ---------------------------------------------- | ---------------------------------------------------------- |
 | `GivEnergy/control/<serial>/setBatteryMode`    | `{"mode":"Eco"}`                                           |
-| `GivEnergy/control/<serial>/setChargeRate`     | `{"chargeRate":"2600"}`                                    |
 | `GivEnergy/control/<serial>/setBatteryReserve` | `{"reservePercent":"4"}`                                   |
 | `GivEnergy/control/<serial>/forceCharge`       | `30` or `Cancel`                                           |
 | `GivEnergy/control/<serial>/setChargeSlot1`    | `{"start":"2330","finish":"0400","chargeToPercent":"100"}` |

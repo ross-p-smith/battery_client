@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useBattery } from "@/context/BatteryContext";
-import { batteryRateValue, validMaxBatteryRate } from "@/lib/control";
 
 function parseTimeSlot(timeStr: string): string {
   if (!timeStr || timeStr === "00:00:00") return "00:00";
@@ -119,7 +118,7 @@ function DurationButton({
 }
 
 export default function BatteryControls() {
-  const { control, inverter, timeslots, publishControl } = useBattery();
+  const { control, timeslots, publishControl } = useBattery();
   const currentPauseStart = parseTimeSlot(
     timeslots.Battery_pause_start_time_slot ?? "",
   );
@@ -141,13 +140,6 @@ export default function BatteryControls() {
   }
   const pauseWindowChanged =
     pauseStart !== currentPauseStart || pauseEnd !== currentPauseEnd;
-
-  const maxBatRate = inverter.Invertor_Max_Bat_Rate;
-  const chargeRate = batteryRateValue(maxBatRate, control.Battery_Charge_Rate);
-  const dischargeRate = batteryRateValue(maxBatRate, control.Battery_Discharge_Rate);
-  const rateUnavailableReason = !validMaxBatteryRate(maxBatRate)
-    ? "Rate writes disabled: GivTCP maximum battery power is missing or invalid; derived watt readings cannot be trusted."
-    : "Rate writes disabled: waiting for valid battery rate telemetry.";
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
@@ -264,28 +256,8 @@ export default function BatteryControls() {
         </div>
       </div>
 
-      {/* Rate Sliders */}
+      {/* Reserve and Charge Target */}
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SliderControl
-          label="Charge Rate"
-          value={chargeRate}
-          min={0}
-          max={validMaxBatteryRate(maxBatRate) ? maxBatRate : 0}
-          step={100}
-          unit=" W"
-          onCommit={(v) => publishControl("setChargeRate", String(v))}
-          unavailableReason={chargeRate === null ? rateUnavailableReason : undefined}
-        />
-        <SliderControl
-          label="Discharge Rate"
-          value={dischargeRate}
-          min={0}
-          max={validMaxBatteryRate(maxBatRate) ? maxBatRate : 0}
-          step={100}
-          unit=" W"
-          onCommit={(v) => publishControl("setDischargeRate", String(v))}
-          unavailableReason={dischargeRate === null ? rateUnavailableReason : undefined}
-        />
         <SliderControl
           label="Battery Reserve"
           value={control.Battery_Power_Reserve ?? 4}
