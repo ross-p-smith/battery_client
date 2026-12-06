@@ -7,6 +7,7 @@ import EnergyStats from "@/components/EnergyStats";
 import BatteryControls from "@/components/BatteryControls";
 import ScheduleManager from "@/components/ScheduleManager";
 import NotificationArea from "@/components/NotificationArea";
+import InverterNotifications from "@/components/InverterNotifications";
 import OctopusIntelligent from "@/components/OctopusIntelligent";
 import { config } from "@/lib/config";
 
@@ -36,7 +37,7 @@ export default function Home() {
     <div className="flex flex-1 flex-col">
       {/* Header */}
       <header className="border-b border-zinc-800 px-6 py-3">
-        <div className="mx-auto flex max-w-7xl items-center justify-between">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <h1 className="text-lg font-semibold text-zinc-100">
             Battery Dashboard
           </h1>
@@ -67,6 +68,7 @@ export default function Home() {
             <ScheduleManager />
           </div>
         </div>
+        <div className="mt-6"><InverterNotifications /></div>
       </main>
     </div>
   );

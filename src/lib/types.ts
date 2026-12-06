@@ -163,7 +163,7 @@ export interface InverterInfo {
   Battery_Type: string;
   Export_Limit: number;
   Invertor_Firmware: string;
-  Invertor_Max_Bat_Rate: number;
+  Invertor_Max_Bat_Rate: number | null;
   Invertor_Max_Inv_Rate: number;
   Invertor_Serial_Number: string;
   Invertor_Temperature: number;
@@ -175,6 +175,18 @@ export interface StatsData {
   Last_Updated_Time: string;
   Time_Since_Last_Update: number;
   status: string;
+  Data_Age?: number | null;
+}
+
+export interface InverterNotificationData {
+  Active_Notifications?: string;
+  Last_Notification?: string;
+  Last_Notification_Time?: string;
+  Battery_Warnings?: string;
+  Fault_Code?: string;
+  Warning_Code?: string;
+  Faults?: string;
+  status?: string;
 }
 
 /** Complete battery state aggregated from all MQTT topics */
@@ -188,6 +200,11 @@ export interface BatteryState {
   stats: StatsData;
   isConnected: boolean;
   lastUpdate: string | null;
+  /** Inverter-reported system time, sourced from `raw/invertor/system_time`. */
+  inverterSystemTime: string | null;
+  inverterNotifications: InverterNotificationData;
+  /** Receipt time of a non-retained Data Age update; retained ages are unknown. */
+  dataAgeReceivedAt: number | null;
   notifications: CommandNotification[];
 }
 
@@ -201,4 +218,6 @@ export interface CommandNotification {
   timestamp: number;
   /** The control key(s) to watch for confirmation */
   watchKeys: string[];
+  payload: string;
+  message?: string;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import mqtt, { type MqttClient } from "mqtt";
+import mqtt, { type MqttClient, type IPublishPacket } from "mqtt";
 import { config } from "./config";
 
 type ConnectionStatus = "connecting" | "connected" | "disconnected" | "error";
@@ -63,15 +63,15 @@ export function useMqtt() {
   const subscribe = useCallback(
     (
       topic: string | string[],
-      callback: (topic: string, message: string) => void,
+      callback: (topic: string, message: string, retained: boolean) => void,
     ) => {
       const client = clientRef.current;
       if (!client) return () => {};
 
       client.subscribe(topic);
 
-      const handler = (t: string, payload: Buffer) => {
-        callback(t, payload.toString());
+      const handler = (t: string, payload: Buffer, packet: IPublishPacket) => {
+        callback(t, payload.toString(), packet.retain);
       };
       client.on("message", handler);
 
@@ -83,8 +83,13 @@ export function useMqtt() {
     [],
   );
 
-  const publish = useCallback((topic: string, message: string) => {
-    clientRef.current?.publish(topic, message);
+  const publish = useCallback((topic: string, message: string, callback: (error?: Error) => void) => {
+    const client = clientRef.current;
+    if (!client?.connected) {
+      callback(new Error("MQTT is disconnected."));
+      return;
+    }
+    client.publish(topic, message, (error) => callback(error ?? undefined));
   }, []);
 
   return { status, subscribe, publish };

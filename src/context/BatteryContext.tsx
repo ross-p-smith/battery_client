@@ -6,9 +6,13 @@ import {
   useEffect,
   useReducer,
   useCallback,
+  useState,
   type ReactNode,
 } from "react";
 import { useMqtt } from "@/lib/mqtt";
+import { config } from "@/lib/config";
+import { commandMatchesTelemetry, confirmationMessage, controlCommandError } from "@/lib/control";
+import { dataFreshness, isNotificationKey, parseDataAge } from "@/lib/telemetry";
 import {
   dataTopics,
   controlTopics,
@@ -63,7 +67,7 @@ const defaultPowerReadings: PowerReadings = {
   Self_Consumption_Power: 0,
 };
 
-const defaultState: BatteryState = {
+export const defaultState: BatteryState = {
   power: { Flows: defaultPowerFlows, Power: defaultPowerReadings },
   energy: {
     Today: {} as EnergyToday,
@@ -78,7 +82,7 @@ const defaultState: BatteryState = {
     Battery_Type: "",
     Export_Limit: 0,
     Invertor_Firmware: "",
-    Invertor_Max_Bat_Rate: 0,
+    Invertor_Max_Bat_Rate: null,
     Invertor_Max_Inv_Rate: 0,
     Invertor_Serial_Number: "",
     Invertor_Temperature: 0,
@@ -92,18 +96,25 @@ const defaultState: BatteryState = {
   },
   isConnected: false,
   lastUpdate: null,
+  inverterSystemTime: null,
+  inverterNotifications: {},
+  dataAgeReceivedAt: null,
   notifications: [],
 };
 
 type Action =
   | { type: "SET_CONNECTED"; connected: boolean }
-  | { type: "MQTT_MESSAGE"; path: string[]; value: string }
+  | { type: "MQTT_MESSAGE"; path: string[]; value: string; retained?: boolean }
   | {
       type: "COMMAND_SENT";
+      id: string;
       command: string;
       label: string;
       watchKeys: string[];
+      payload: string;
+      error?: string;
     }
+  | { type: "COMMAND_ERROR"; id: string; message: string }
   | { type: "COMMAND_TIMEOUT"; id: string }
   | { type: "DISMISS_NOTIFICATION"; id: string };
 
@@ -115,10 +126,14 @@ function tryParseValue(raw: string): string | number | boolean {
   return raw;
 }
 
-function reducer(state: BatteryState, action: Action): BatteryState {
+export function reducer(state: BatteryState, action: Action): BatteryState {
   switch (action.type) {
     case "SET_CONNECTED":
-      return { ...state, isConnected: action.connected };
+      return {
+        ...state,
+        isConnected: action.connected,
+        dataAgeReceivedAt: action.connected ? state.dataAgeReceivedAt : null,
+      };
 
     case "MQTT_MESSAGE": {
       const { path, value } = action;
@@ -127,6 +142,30 @@ function reducer(state: BatteryState, action: Action): BatteryState {
 
       // Route based on first path segment
       const category = path[0];
+
+      if (config.inverterSerial && category === config.inverterSerial && path.length === 2) {
+        const key = path[1];
+        if (isNotificationKey(key)) {
+          return {
+            ...state,
+            lastUpdate: now,
+            inverterNotifications: { ...state.inverterNotifications, [key]: value },
+          };
+        }
+        if (!Object.hasOwn(state.inverter, key)) return state;
+        const numeric = key === "Invertor_Max_Bat_Rate" ||
+          typeof state.inverter[key as keyof typeof state.inverter] === "number";
+        const number = value.trim() === "" ? NaN : Number(value);
+        if (numeric && !Number.isFinite(number) && key !== "Invertor_Max_Bat_Rate") return state;
+        return {
+          ...state,
+          lastUpdate: now,
+          inverter: {
+            ...state.inverter,
+            [key]: numeric ? (Number.isFinite(number) ? number : null) : value,
+          },
+        };
+      }
 
       switch (category) {
         case "Power": {
@@ -196,7 +235,8 @@ function reducer(state: BatteryState, action: Action): BatteryState {
           const key = path[1];
           if (!key) return state;
           const updatedNotifications = state.notifications.map((n) =>
-            n.status === "pending" && n.watchKeys.includes(key)
+            !action.retained && state.stats.status !== "paused" &&
+            commandMatchesTelemetry(n, "Control", key, value, state.inverter.Invertor_Max_Bat_Rate)
               ? { ...n, status: "success" as const }
               : n,
           );
@@ -221,7 +261,8 @@ function reducer(state: BatteryState, action: Action): BatteryState {
           const key = path[1];
           if (!key) return state;
           const updatedNotifications = state.notifications.map((n) =>
-            n.status === "pending" && n.watchKeys.includes(key)
+            !action.retained && state.stats.status !== "paused" &&
+            commandMatchesTelemetry(n, "Timeslots", key, value, state.inverter.Invertor_Max_Bat_Rate)
               ? { ...n, status: "success" as const }
               : n,
           );
@@ -236,11 +277,36 @@ function reducer(state: BatteryState, action: Action): BatteryState {
         case "Stats": {
           const key = path[1];
           if (!key) return state;
+          if (key === "Data_Age") {
+            return {
+              ...state,
+              lastUpdate: now,
+              stats: { ...state.stats, Data_Age: parseDataAge(value) },
+              dataAgeReceivedAt: action.retained ? null : Date.now(),
+            };
+          }
           return {
             ...state,
             lastUpdate: now,
             stats: { ...state.stats, [key]: parsed } as StatsData,
+            notifications: key === "status" && value === "paused"
+              ? state.notifications.map((n) => n.status === "pending"
+                ? { ...n, status: "timeout" as const, message: "Unconfirmed: GivTCP entered a recovery pause. Check telemetry before retrying." }
+                : n)
+              : state.notifications,
           };
+        }
+
+        case "raw": {
+          // raw/invertor/system_time → inverter-reported wall clock
+          if (path[1] === "invertor" && path[2] === "system_time") {
+            return {
+              ...state,
+              lastUpdate: now,
+              inverterSystemTime: value,
+            };
+          }
+          return state;
         }
 
         default:
@@ -250,24 +316,45 @@ function reducer(state: BatteryState, action: Action): BatteryState {
 
     case "COMMAND_SENT": {
       const notification: CommandNotification = {
-        id: `${action.command}-${Date.now()}`,
+        id: action.id,
         command: action.command,
         label: action.label,
-        status: "pending",
+        status: action.error ? "error" : "pending",
         timestamp: Date.now(),
         watchKeys: action.watchKeys,
+        payload: action.payload,
+        message: action.error ?? confirmationMessage(action.command, action.payload),
       };
       return {
         ...state,
-        notifications: [...state.notifications, notification],
+        notifications: [
+          ...state.notifications.map((n) =>
+            n.status === "pending" && n.command === action.command
+              ? { ...n, status: "error" as const, message: "Superseded by a newer request." }
+              : n,
+          ),
+          notification,
+        ],
       };
     }
+
+    case "COMMAND_ERROR":
+      return {
+        ...state,
+        notifications: state.notifications.map((n) =>
+          n.id === action.id
+            ? { ...n, status: "error" as const, message: action.message }
+            : n,
+        ),
+      };
 
     case "COMMAND_TIMEOUT": {
       return {
         ...state,
         notifications: state.notifications.map((n) =>
-          n.id === action.id ? { ...n, status: "timeout" as const } : n,
+          n.id === action.id && n.status === "pending"
+            ? { ...n, status: "timeout" as const, message: "Requested value not confirmed. Check telemetry before retrying." }
+            : n,
         ),
       };
     }
@@ -298,7 +385,7 @@ function deepSet(obj: any, path: string[], value: unknown): any {
 }
 
 interface BatteryContextValue extends BatteryState {
-  publishControl: (command: string, payload: string) => void;
+  publishControl: (command: string, payload: string) => string;
   dismissNotification: (id: string) => void;
 }
 
@@ -316,9 +403,9 @@ export function BatteryProvider({ children }: { children: ReactNode }) {
     if (status !== "connected") return;
 
     const topics = dataTopics();
-    const unsub = subscribe(topics.all, (topic, message) => {
+    const unsub = subscribe(topics.all, (topic, message, retained) => {
       const path = parseTopicPath(topic);
-      dispatch({ type: "MQTT_MESSAGE", path, value: message });
+      dispatch({ type: "MQTT_MESSAGE", path, value: message, retained });
     });
 
     return unsub;
@@ -328,20 +415,27 @@ export function BatteryProvider({ children }: { children: ReactNode }) {
     (command: string, payload: string) => {
       const topics = controlTopics();
       const topic = topics[command as keyof typeof topics];
-      if (topic) {
-        const meta = commandMeta[command];
-        if (meta) {
-          dispatch({
-            type: "COMMAND_SENT",
-            command,
-            label: meta.label,
-            watchKeys: meta.watchKeys,
-          });
-        }
-        publish(topic, payload);
-      }
+      const meta = commandMeta[command];
+      const id = crypto.randomUUID();
+      const error = !topic || !meta
+        ? "Not sent: unknown control command."
+        : controlCommandError(command, payload, { ...state, isConnected: status === "connected" });
+      dispatch({
+        type: "COMMAND_SENT",
+        id,
+        command,
+        label: meta?.label ?? command,
+        watchKeys: meta?.watchKeys ?? [],
+        payload,
+        error: error ?? undefined,
+      });
+      if (error) return id;
+      publish(topic, payload, (err) => {
+        if (err) dispatch({ type: "COMMAND_ERROR", id, message: `MQTT publish failed: ${err.message}` });
+      });
+      return id;
     },
-    [publish],
+    [publish, status, state],
   );
 
   const dismissNotification = useCallback((id: string) => {
@@ -387,5 +481,16 @@ export function useBattery(): BatteryContextValue {
   if (!ctx) {
     throw new Error("useBattery must be used within a BatteryProvider");
   }
+
   return ctx;
+}
+
+export function useBatteryFreshness() {
+  const state = useBattery();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return { ...dataFreshness(state, now), now };
 }
