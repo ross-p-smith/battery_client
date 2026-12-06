@@ -175,6 +175,18 @@ export interface StatsData {
   Last_Updated_Time: string;
   Time_Since_Last_Update: number;
   status: string;
+  Data_Age?: number | null;
+}
+
+export interface InverterNotificationData {
+  Active_Notifications?: string;
+  Last_Notification?: string;
+  Last_Notification_Time?: string;
+  Battery_Warnings?: string;
+  Fault_Code?: string;
+  Warning_Code?: string;
+  Faults?: string;
+  status?: string;
 }
 
 /** Complete battery state aggregated from all MQTT topics */
@@ -190,6 +202,9 @@ export interface BatteryState {
   lastUpdate: string | null;
   /** Inverter-reported system time, sourced from `raw/invertor/system_time`. */
   inverterSystemTime: string | null;
+  inverterNotifications: InverterNotificationData;
+  /** Receipt time of a non-retained Data Age update; retained ages are unknown. */
+  dataAgeReceivedAt: number | null;
   notifications: CommandNotification[];
 }
 

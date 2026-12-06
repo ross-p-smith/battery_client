@@ -21,11 +21,11 @@
   "devDependencies": {
     "@smartthings/core-sdk": "^8.5.1",
     "@tailwindcss/postcss": "^4",
-    "@types/archiver": "^7.0.0",
+    "@types/archiver": "^8.0.0",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.1",
     "tailwindcss": "^4",

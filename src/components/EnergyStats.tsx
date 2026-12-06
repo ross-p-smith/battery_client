@@ -40,12 +40,6 @@ export default function EnergyStats() {
 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                 <StatCard
-                    label="Solar Generation"
-                    today={Today.PV_Energy_Today_kWh}
-                    total={Total.PV_Energy_Total_kWh}
-                    color="text-amber-400"
-                />
-                <StatCard
                     label="Grid Import"
                     today={Today.Import_Energy_Today_kWh}
                     total={Total.Import_Energy_Total_kWh}
@@ -95,21 +89,6 @@ export default function EnergyStats() {
                 />
             </div>
 
-            {/* Rate info */}
-            {energy.Rates?.Current_Rate != null && (
-                <div className="mt-4 flex items-center gap-4 rounded-lg bg-zinc-800 p-3 text-sm">
-                    <span className="text-zinc-400">Current Rate:</span>
-                    <span className="font-semibold text-zinc-200 tabular-nums">
-                        {energy.Rates.Current_Rate}p/kWh
-                    </span>
-                    <span className="text-zinc-500">
-                        ({energy.Rates.Current_Rate_Type})
-                    </span>
-                    <span className="ml-auto text-zinc-400">
-                        Import avg: {(energy.Rates.Import_ppkwh_Today ?? 0).toFixed(3)}p/kWh
-                    </span>
-                </div>
-            )}
         </div>
     );
 }

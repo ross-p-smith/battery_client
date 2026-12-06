@@ -4,12 +4,46 @@ A real-time GivEnergy All-in-One V2 battery monitoring and control dashboard bui
 
 ## Features
 
-- **Live Power Flows** — Real-time visualization of Solar, Battery, Grid, and House power flows
+- **Live Power Flows**: Real-time visualization of battery, grid, and house power flows. Solar is omitted from this section for the non-solar installation.
 - **Battery SOC Gauge** — State of charge with kWh display, charge/discharge status
-- **Energy Statistics** — Today's and cumulative totals for generation, import, export, and consumption
-- **Battery Controls** — Mode selection, reserve, charge target, force charge/export, pause. Charge and discharge rate controls are intentionally omitted to prevent users from setting them in the dashboard.
-- **Schedule Manager** — Charge and discharge timeslot configuration (3 slots each)
-- **Connection Status** — MQTT connection indicator and GivTCP status
+- **Energy Statistics**: Today's and cumulative totals for grid import/export, battery charge/discharge, and consumption.
+- **Battery Controls** — Mode selection, reserve, charge target, force charge, pause.
+- **Schedule Manager**: Shows configured charge and discharge slots (up to 3 each). Slots with both times at `00:00` are hidden. Add opens an unsaved editor; Cancel discards it. Removing a configured slot requires confirmation and clears both inverter times to `00:00`; it disappears after telemetry confirms the reset. MQTT must be connected to save or remove configured slots.
+- **Connection Status** — Groups MQTT connectivity with the last-message time, and GivTCP version with its communication status.
+
+## Notifications and pauses
+
+The inverter notifications panel sits below the main dashboard so battery charge
+and power information stay at the top. It shows current alerts and the last reported
+notification with its timestamp. Active alerts remain visible until inverter
+telemetry clears them. This is separate from temporary command feedback and is
+not a complete history from the GivEnergy cloud. Fault codes without confirmed
+descriptions are displayed as reported.
+
+Readings are marked last-known when MQTT is disconnected, GivTCP is recovering,
+or register data is more than five minutes old. Missing, invalid, or retained-only
+Data Age telemetry is shown as unknown freshness, not a live all-clear.
+Register age advances between publications; the inverter clock and the last MQTT
+message time are not proof of fresh inverter readings.
+
+The dashboard distinguishes three pause behaviours:
+
+* Scheduled battery pause applies the selected mode during an inverter-managed
+  daily window. It continues when the dashboard is closed and uses the inverter's
+  local clock, not your browser's timezone. Overnight windows are supported;
+  equal start/end behaviour is device-dependent.
+* Temporary battery pause pauses charging or discharging now for 1 to 250 whole
+  minutes. Cancelling it does not disable the scheduled pause. The exact requested
+  duration cannot be reliably confirmed from telemetry.
+* GivTCP recovery pause stops communication requests while the inverter recovers.
+  It does not stop battery operation. Inverter commands are disabled and blocked
+  centrally during recovery; they are not queued or replayed afterwards.
+
+Pause controls remain unavailable until their supporting fields are reported.
+Some older firmware reports the last pause-mode command instead of reading it
+independently. Saving the pause window sends separate start/end writes, with
+confirmation for each; a partial confirmation is not a successful window save.
+Unsaved edits survive incoming telemetry, and can be discarded explicitly.
 
 ## Prerequisites
 
@@ -110,6 +144,8 @@ The browser connects directly to the Mosquitto MQTT broker over WebSocket. GivTC
 | `GivEnergy/<serial>/Energy/Total/#` | Cumulative energy totals                                |
 | `GivEnergy/<serial>/Control/#`      | Current control settings                                |
 | `GivEnergy/<serial>/Timeslots/#`    | Charge/discharge schedule timeslots                     |
+| `GivEnergy/<serial>/<serial>/#`   | Inverter notifications, status, and device details       |
+| `GivEnergy/<serial>/Stats/#`      | GivTCP communication status and register data age       |
 
 ### Control (published by the dashboard)
 

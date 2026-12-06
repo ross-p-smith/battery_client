@@ -12,7 +12,7 @@ import type {
   CapabilityCreate,
   CapabilityPresentationCreate,
 } from "@smartthings/core-sdk";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as readline from "node:readline";
@@ -380,7 +380,7 @@ async function packageAndUpload(client: SmartThingsClient): Promise<{
 
 function createDriverZip(): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const archive = archiver("zip", { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
     const chunks: Buffer[] = [];
 
     archive.on("data", (chunk: Buffer) => chunks.push(chunk));

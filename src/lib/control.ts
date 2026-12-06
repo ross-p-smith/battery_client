@@ -1,5 +1,62 @@
 import { commandMeta } from "./topics";
-import type { CommandNotification, InverterInfo } from "./types";
+import type { BatteryState, CommandNotification, InverterInfo } from "./types";
+
+export function pauseTime(value: string | undefined): string | null {
+  return value && /^([01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(value)
+    ? value.slice(0, 5) : null;
+}
+
+export const pauseModes = [
+  { value: "Disabled", label: "Disabled" },
+  { value: "PauseCharge", label: "Pause charging" },
+  { value: "PauseDischarge", label: "Pause discharging" },
+  { value: "PauseBoth", label: "Pause charging and discharging" },
+] as const;
+
+export function pauseWindowPosition(start: string | null, end: string | null, clock: string | null): string {
+  const match = clock?.match(/(?:T| )(\d{2}:\d{2}):\d{2}/);
+  const time = pauseTime(match?.[1]);
+  if (!start || !end || !time) return "Window position not reported";
+  if (start === end) return "Equal start and end: effect is device-dependent";
+  const inside = start < end ? time >= start && time < end : time >= start || time < end;
+  return inside ? "Inside the configured pause window" : "Outside the configured pause window";
+}
+
+export function durationCommandError(command: string, payload: string): string | null {
+  if (commandMeta[command]?.confirmation !== "duration" || payload === "Cancel") return null;
+  const duration = Number(payload);
+  return payload.trim() !== "" && Number.isInteger(duration) && duration >= 1 && duration <= 250
+    ? null : "Not sent: duration must be a whole number from 1 to 250 minutes.";
+}
+
+export function controlCommandError(
+  command: string,
+  payload: string,
+  state: Pick<BatteryState, "isConnected" | "stats" | "control" | "timeslots" | "inverter">,
+): string | null {
+  if (!state.isConnected) return "Not sent: MQTT is disconnected.";
+  if (state.stats.status === "paused") return "Not sent: GivTCP is in a recovery pause.";
+  if (command === "setBatteryPauseMode" &&
+      !pauseModes.some((mode) => mode.value === state.control.Battery_pause_mode)) {
+    return "Not sent: battery pause mode support has not been reported.";
+  }
+  if (command === "setBatteryPauseMode" && !pauseModes.some((mode) => mode.value === payload)) {
+    return "Not sent: invalid battery pause mode.";
+  }
+  if (command === "setPauseStart" || command === "setPauseEnd") {
+    const key = command === "setPauseStart" ? "Battery_pause_start_time_slot" : "Battery_pause_end_time_slot";
+    if (!pauseTime(state.timeslots[key])) return "Not sent: pause timeslot support has not been reported.";
+    if (!pauseTime(payload)) return "Not sent: pause time must be HH:MM.";
+  }
+  if (command === "tempPauseCharge" || command === "tempPauseDischarge") {
+    const key = command === "tempPauseCharge" ? "Temp_Pause_Charge" : "Temp_Pause_Discharge";
+    if (!["Normal", "Running"].includes(state.control[key])) {
+      return "Not sent: temporary pause support has not been reported.";
+    }
+  }
+  return durationCommandError(command, payload) ??
+    rateCommandError(command, payload, state.inverter.Invertor_Max_Bat_Rate);
+}
 
 export function validMaxBatteryRate(max: unknown): max is number {
   return typeof max === "number" && Number.isFinite(max) && max > 0;

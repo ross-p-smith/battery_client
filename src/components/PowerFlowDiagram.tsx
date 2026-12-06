@@ -30,8 +30,6 @@ export default function PowerFlowDiagram() {
   const { power } = useBattery();
   const { Flows } = power;
 
-  const totalPV =
-    Flows.Solar_to_House + Flows.Solar_to_Battery + Flows.Solar_to_Grid;
   const totalBattery = Flows.Battery_to_House + Flows.Battery_to_Grid;
 
   return (
@@ -39,15 +37,7 @@ export default function PowerFlowDiagram() {
       <h2 className="mb-4 text-lg font-semibold text-zinc-100">Power Flows</h2>
 
       {/* Summary badges */}
-      <div className="mb-4 grid grid-cols-3 gap-3">
-        <div className="rounded-lg bg-amber-950/40 p-3 text-center">
-          <div className="text-xs text-amber-400">Solar</div>
-          <div className="text-lg font-bold tabular-nums text-amber-300">
-            {totalPV >= 1000
-              ? `${(totalPV / 1000).toFixed(1)} kW`
-              : `${totalPV} W`}
-          </div>
-        </div>
+      <div className="mb-4 grid grid-cols-2 gap-3">
         <div className="rounded-lg bg-blue-950/40 p-3 text-center">
           <div className="text-xs text-blue-400">Grid</div>
           <div className="text-lg font-bold tabular-nums text-blue-300">
@@ -72,24 +62,6 @@ export default function PowerFlowDiagram() {
 
       {/* Flow lines */}
       <div className="space-y-2">
-        <FlowArrow
-          from="Solar"
-          to="House"
-          watts={Flows.Solar_to_House}
-          color="text-amber-400"
-        />
-        <FlowArrow
-          from="Solar"
-          to="Battery"
-          watts={Flows.Solar_to_Battery}
-          color="text-amber-500"
-        />
-        <FlowArrow
-          from="Solar"
-          to="Grid"
-          watts={Flows.Solar_to_Grid}
-          color="text-amber-600"
-        />
         <FlowArrow
           from="Grid"
           to="House"

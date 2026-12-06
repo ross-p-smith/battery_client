@@ -22,7 +22,7 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://localhost:8080",
+          "http://127.0.0.1:8080",
         ]
       interval: 30s
       timeout: 10s
@@ -54,7 +54,7 @@ services:
         max-file: "3"
 
   givtcp:
-    image: britkat/giv_tcp-dev:3.5.7
+    image: britkat/giv_tcp-ma:3.7.0
     restart: unless-stopped
     environment:
       - TZ=Europe/London
