@@ -54,7 +54,7 @@ services:
         max-file: "3"
 
   givtcp:
-    image: britkat/giv_tcp-ma:3.7.0
+    image: britkat/giv_tcp-ma:3.7.1
     restart: unless-stopped
     environment:
       - TZ=Europe/London
